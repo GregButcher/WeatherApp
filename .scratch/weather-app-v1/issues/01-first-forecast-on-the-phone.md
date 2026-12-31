@@ -6,9 +6,9 @@
 
 **Blocked by:** None (can start immediately). Requires Android Studio, the Android SDK, and the S23 connected with USB or wireless debugging.
 
-**Status:** ready-for-human
+**Status:** resolved
 
-- [ ] The app builds from the command line, and installs and opens on the S23 and an emulator
+- [x] The app builds from the command line, and installs and opens on the S23 and an emulator
 - [x] Minimum version is Android 12 (API 31), and the placeholder application ID `dev.local.weatherapp` is set in one place
 - [x] The current temperature (°C) and condition, with an icon, come from a live Open-Meteo request
 - [x] The app requests no location permission
@@ -22,3 +22,5 @@
 ## Comments
 
 Implemented. Builds from the command line, and installs and opens on the API 37 emulator. The S23 was not connected, so installing and opening it there is the one criterion left: connect it and run the install command in `README.md`.
+
+Installed and opened on the S23 (Android 17), where the user confirmed it shows the Budapest forecast. All criteria are met.
