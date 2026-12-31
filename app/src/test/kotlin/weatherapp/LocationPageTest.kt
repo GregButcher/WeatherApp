@@ -1,5 +1,6 @@
 package weatherapp
 
+import java.time.Duration
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Before
@@ -28,7 +29,7 @@ class LocationPageTest {
         app.respondWith(app.recorded("budapest-current"))
 
         assertEquals(
-            LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.now),
+            LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
             pageAfterRefresh(),
         )
     }
@@ -176,9 +177,11 @@ class LocationPageTest {
     fun `keeps showing the last forecast when a later refresh fails`() {
         app.respondWith(app.recorded("budapest-current"))
         val before = pageAfterRefresh()
+        app.now += Duration.ofHours(1)
         app.respondWith("", code = 500)
 
         assertEquals(before, pageAfterRefresh())
+        assertEquals(3, app.server.requestCount) // the one in setUp, then these two
     }
 
     @Test
@@ -191,6 +194,7 @@ class LocationPageTest {
     }
 
     private fun conditionShownFor(code: Int): Condition? {
+        app.now += Duration.ofHours(1) // The forecast shown before must be old enough to be replaced.
         app.respondWith(app.recorded("budapest-current").replace(RECORDED_CODE, "\"weather_code\":$code"))
         return (pageAfterRefresh() as LocationPageState.Showing).condition
     }
@@ -201,7 +205,7 @@ class LocationPageTest {
     }
 
     private val nothingKnown =
-        LocationPageState.Showing("Budapest", temperatureCelsius = null, condition = null, updatedAt = app.now)
+        LocationPageState.Showing("Budapest", temperatureCelsius = null, condition = null, updatedAt = app.nowOnPhone, updatedToday = true)
     private val unavailable = LocationPageState.Unavailable("Budapest")
 
     private companion object {

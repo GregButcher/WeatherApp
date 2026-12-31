@@ -1,10 +1,15 @@
+@file:UseSerializers(InstantSerializer::class, LocalDateSerializer::class, ZoneIdSerializer::class)
+
 package weatherapp.core
 
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.UseSerializers
 
 /** A forecast in the app's own model. Units are fixed, and values the source lacks are null. */
+@Serializable
 data class Forecast(
     val fetchedAt: Instant,
     val timeZone: ZoneId,
@@ -15,6 +20,7 @@ data class Forecast(
     val days: List<ForecastDay>,
 )
 
+@Serializable
 data class CurrentConditions(
     val temperatureCelsius: Double?,
     val condition: Condition?,
@@ -24,6 +30,7 @@ data class CurrentConditions(
 )
 
 /** The hour from [startsAt]. Temperature and condition are those at its start. */
+@Serializable
 data class ForecastHour(
     val startsAt: Instant,
     val temperatureCelsius: Double?,
@@ -33,6 +40,7 @@ data class ForecastHour(
 )
 
 /** The day of [date] at the location. */
+@Serializable
 data class ForecastDay(
     val date: LocalDate,
     val highCelsius: Double?,

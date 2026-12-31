@@ -36,7 +36,7 @@ class WeatherDetailsTest {
         assertEquals(LocalTime.of(16, 37, 22), page.details.sunset)
 
         app.now = Instant.parse("2026-12-31T15:00:00Z")
-        app.refreshInVain()
+        app.reopen()
 
         assertEquals(LocalTime.of(6, 50, 51), page.details.sunrise)
         assertEquals(LocalTime.of(16, 38, 7), page.details.sunset)

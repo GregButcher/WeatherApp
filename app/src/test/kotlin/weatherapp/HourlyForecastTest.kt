@@ -1,6 +1,7 @@
 package weatherapp
 
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.LocalTime
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
@@ -100,7 +101,7 @@ class HourlyForecastTest {
 
         assertEquals(ComingHour(LocalTime.of(23, 0), 4, Condition.DRIZZLE, 80), page.comingHours.first())
         assertEquals(24, page.comingHours.size)
-        assertEquals(Instant.parse("2026-12-31T11:53:00Z"), page.updatedAt)
+        assertEquals(LocalDateTime.parse("2026-12-31T11:53:00"), page.updatedAt)
     }
 
     @Test
@@ -124,7 +125,7 @@ class HourlyForecastTest {
         assertEquals(1, app.openAt(app.tokyo, app.recorded("tokyo-hourly")).comingHours.size)
 
         app.now = Instant.parse("2027-01-09T15:00:00Z")
-        app.refreshInVain()
+        app.reopen()
         assertEquals(emptyList<ComingHour>(), page.comingHours)
     }
 

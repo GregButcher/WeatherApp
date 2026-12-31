@@ -3,6 +3,7 @@ package weatherapp
 import java.io.File
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
@@ -33,6 +34,12 @@ class WeatherCoreRule : ExternalResource() {
     @Volatile
     var now: Instant = Instant.parse("2026-12-28T20:37:00Z")
 
+    @Volatile
+    var phoneTimeZone: ZoneId = ZoneOffset.UTC
+
+    /** The present time as the phone shows it. */
+    val nowOnPhone: LocalDateTime get() = LocalDateTime.ofInstant(now, phoneTimeZone)
+
     private val clock = object : Clock() {
         override fun instant() = now
         override fun getZone(): ZoneId = ZoneOffset.UTC
@@ -45,6 +52,8 @@ class WeatherCoreRule : ExternalResource() {
 
     private val files = TemporaryFolder()
     val savedLocationsFile by lazy { File(files.root, "saved-locations.json") }
+
+    val forecastsFolder by lazy { File(files.root, "forecasts") }
 
     /** Gives up on a test that waits for something that never happens. */
     override fun apply(base: Statement, description: Description): Statement =
@@ -65,7 +74,9 @@ class WeatherCoreRule : ExternalResource() {
         forecastSource = OpenMeteoForecastSource(clock, server.url("/")),
         placeSearch = OpenMeteoPlaceSearch(server.url("/")),
         savedLocationsFile = savedLocationsFile,
+        forecastsFolder = forecastsFolder,
         clock = clock,
+        phoneTimeZone = { phoneTimeZone },
     )
 
     /** The app last opened with [openAt]. */
@@ -73,7 +84,7 @@ class WeatherCoreRule : ExternalResource() {
         private set
 
     /** The page [core] shows, which must have a forecast. */
-    val page get() = core.selectedPage as LocationPageState.Showing
+    val page get() = core.showing
 
     /**
      * Opens the app for the first time and saves [place], with [response] as its forecast. The time zone comes
@@ -81,13 +92,19 @@ class WeatherCoreRule : ExternalResource() {
      */
     fun openAt(place: Place, response: String): LocationPageState.Showing {
         savedLocationsFile.delete()
+        forecastsFolder.deleteRecursively()
         core = openApp()
         respondWith(response)
         runBlocking { core.saveAndSelect(place) }
         return page
     }
 
-    /** Refreshes [core] while the server fails, so that only the present time can change its page. */
+    /** Closes the app and opens it again, without refreshing. */
+    fun reopen() {
+        core = openApp()
+    }
+
+    /** Refreshes [core] while the server fails. */
     fun refreshInVain() {
         respondWith("", code = 500)
         runBlocking { core.refresh() }
@@ -97,6 +114,12 @@ class WeatherCoreRule : ExternalResource() {
     fun makeSavingFail() {
         savedLocationsFile.delete()
         File(savedLocationsFile, "in the way").mkdirs()
+    }
+
+    /** Puts a file where the forecasts folder belongs, so that writing to it fails. */
+    fun makeStoringForecastsFail() {
+        forecastsFolder.deleteRecursively()
+        forecastsFolder.writeText("in the way")
     }
 
     fun respondWith(body: String, code: Int = 200) =
@@ -119,6 +142,9 @@ class WeatherCoreRule : ExternalResource() {
     fun recorded(name: String): String =
         checkNotNull(javaClass.getResource("/open-meteo/$name.json")).readText()
 }
+
+/** The selected location's page, which must have a forecast. */
+val WeatherCore.showing get() = selectedPage as LocationPageState.Showing
 
 /** The selected location's page, or null when there are no saved locations. */
 val WeatherCore.selectedPage: LocationPageState?

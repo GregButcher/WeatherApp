@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -39,7 +40,7 @@ import weatherapp.core.LocationPageState
 import weatherapp.core.WeatherDetails
 
 @Composable
-fun LocationPage(page: LocationPageState) {
+fun LocationPage(page: LocationPageState, onRetry: () -> Unit) {
     Surface(Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier.verticalScroll(rememberScrollState()).safeDrawingPadding().padding(vertical = 24.dp),
@@ -54,7 +55,10 @@ fun LocationPage(page: LocationPageState) {
             )
             when (page) {
                 is LocationPageState.Loading -> Message(R.string.forecast_loading)
-                is LocationPageState.Unavailable -> Message(R.string.forecast_unavailable)
+                is LocationPageState.Unavailable -> {
+                    Message(R.string.forecast_unavailable)
+                    Button(onRetry) { Text(stringResource(R.string.forecast_retry)) }
+                }
                 is LocationPageState.Showing -> {
                     CurrentWeather(page)
                     if (page.comingHours.isNotEmpty()) ComingHours(page.comingHours)
@@ -95,6 +99,20 @@ private fun CurrentWeather(page: LocationPageState.Showing) {
             style = MaterialTheme.typography.titleMedium,
         )
     }
+    Text(
+        text = updatedText(page),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        style = MaterialTheme.typography.bodyMedium,
+    )
+}
+
+/** Gives the date too, with its year, unless it is today. The forecast can be of any age. */
+@Composable
+private fun updatedText(page: LocationPageState.Showing): String {
+    val time = page.updatedAt.format(hourAndMinute)
+    if (page.updatedToday) return stringResource(R.string.updated_today, time)
+    val date = page.updatedAt.format(dateFormat("d MMM yyyy"))
+    return stringResource(R.string.updated_earlier, date, time)
 }
 
 @Composable
@@ -148,7 +166,6 @@ private fun ComingDays(days: List<ComingDay>) {
 
 @Composable
 private fun Day(day: ComingDay) {
-    val language = stringResource(R.string.date_language)
     val high = temperatureText(day.highCelsius)
     val low = temperatureText(day.lowCelsius)
     val highDescription = stringResource(R.string.high, high)
@@ -163,7 +180,7 @@ private fun Day(day: ComingDay) {
             text = if (day.isToday) {
                 stringResource(R.string.daily_today)
             } else {
-                day.date.format(DateTimeFormatter.ofPattern("EEE d MMM", Locale.forLanguageTag(language)))
+                day.date.format(dateFormat("EEE d MMM"))
             },
             modifier = Modifier.weight(1f),
             style = MaterialTheme.typography.bodyLarge,
@@ -243,6 +260,11 @@ private fun Chance(percentage: Int?, modifier: Modifier = Modifier) {
 }
 
 private val hourAndMinute = DateTimeFormatter.ofPattern("HH:mm")
+
+/** Writes dates in the language of the rest of the app's text, whatever the phone's own language is. */
+@Composable
+private fun dateFormat(pattern: String): DateTimeFormatter =
+    DateTimeFormatter.ofPattern(pattern, Locale.forLanguageTag(stringResource(R.string.date_language)))
 
 @Composable
 private fun temperatureText(celsius: Int?): String =

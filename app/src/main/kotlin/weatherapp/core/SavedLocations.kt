@@ -2,8 +2,6 @@ package weatherapp.core
 
 import java.io.File
 import java.io.IOException
-import java.nio.file.Files
-import java.nio.file.StandardCopyOption
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
@@ -59,7 +57,11 @@ data class SavedLocations(
     }
 
     internal fun update(place: Place, transform: (SavedLocation) -> SavedLocation) =
-        copy(locations = locations.map { if (it.place.isSamePlaceAs(place)) transform(it) else it })
+        mapLocations { if (it.place.isSamePlaceAs(place)) transform(it) else it }
+
+    internal fun mapLocations(transform: (SavedLocation) -> SavedLocation) = copy(locations = locations.map(transform))
+
+    internal fun find(place: Place): SavedLocation? = locations.getOrNull(indexOf(place))
 
     private fun indexOf(place: Place) = locations.indexOfFirst { it.place.isSamePlaceAs(place) }
 }
@@ -87,18 +89,9 @@ internal class SavedLocationsStore(private val file: File) {
         }
     }
 
-    /**
-     * Replaces the file in one step, so that an interrupted write leaves the previous one intact.
-     *
-     * @throws IOException if the file can't be written.
-     */
+    /** @throws IOException if the file can't be written. The previous one is then still there. */
     fun write(savedLocations: SavedLocations) {
         val stored = StoredLocations(savedLocations.locations.map { it.place }, savedLocations.selected?.place)
-        val replacement = File(file.path + ".new")
-        replacement.outputStream().use {
-            it.write(json.encodeToString(stored).toByteArray())
-            it.fd.sync()
-        }
-        Files.move(replacement.toPath(), file.toPath(), StandardCopyOption.ATOMIC_MOVE)
+        file.replaceContents(json.encodeToString(stored))
     }
 }

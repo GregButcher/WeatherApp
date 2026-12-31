@@ -33,7 +33,7 @@ prompt when it connects. `adb devices` lists what is connected. With more than o
 ## Code layout
 
 - `weatherapp.core`: the app's own model, the forecast source and place search interfaces, and the weather
-  core, which keeps the saved locations and exposes display-ready state.
+  core, which keeps the saved locations and their last forecasts, and exposes display-ready state.
 - `weatherapp.openmeteo`: the only forecast source and place search. Open-Meteo's codes and field names stay in here.
 - `weatherapp.ui`: screens, which only draw the weather core's state.
 

@@ -44,7 +44,7 @@ class SavedLocationsTest {
         core.saveAndSelect(illinois)
 
         assertEquals(
-            LocationPageState.Showing("Springfield", 6, Condition.CLEAR, updatedAt = app.now),
+            LocationPageState.Showing("Springfield", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
             core.selectedPage,
         )
         app.server.takeRequest() // the search
@@ -67,7 +67,7 @@ class SavedLocationsTest {
 
     @Test
     fun `reopens on the selected location`() = runBlocking {
-        app.respondWith(app.recorded("budapest-current"))
+        app.respondWith("", code = 500)
         app.openApp().saveAndSelect(app.budapest)
 
         assertEquals(LocationPageState.Loading("Budapest"), app.openApp().selectedPage)
@@ -102,7 +102,7 @@ class SavedLocationsTest {
 
         assertEquals(LocationPageState.Unavailable("London"), core.selectedPage)
         assertEquals(
-            LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.now),
+            LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
             core.savedLocations.value.locations.first().page,
         )
     }
@@ -147,7 +147,7 @@ class SavedLocationsTest {
 
         assertEquals(
             listOf(
-                LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.now),
+                LocationPageState.Showing("Budapest", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
                 LocationPageState.Unavailable("London"),
                 LocationPageState.Unavailable("Tokyo"),
             ),
@@ -238,7 +238,7 @@ class SavedLocationsTest {
 
         assertEquals(app.tokyo, core.savedLocations.value.selected?.place)
         assertEquals(
-            LocationPageState.Showing("Tokyo", 6, Condition.CLEAR, updatedAt = app.now),
+            LocationPageState.Showing("Tokyo", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
             core.selectedPage,
         )
     }
@@ -340,7 +340,7 @@ class SavedLocationsTest {
         joinAll(deletion, selection)
 
         assertEquals(
-            LocationPageState.Showing("Tokyo", 6, Condition.CLEAR, updatedAt = app.now),
+            LocationPageState.Showing("Tokyo", 6, Condition.CLEAR, updatedAt = app.nowOnPhone, updatedToday = true),
             core.selectedPage,
         )
         assertEquals(app.tokyo, app.openApp().savedLocations.value.selected?.place)

@@ -48,7 +48,7 @@ class DailyForecastTest {
         assertEquals(10, page.comingDays.size)
 
         app.now = Instant.parse("2026-12-31T15:00:00Z") // midnight in Tokyo, still 31 December in UTC
-        app.refreshInVain()
+        app.reopen()
 
         assertEquals(LocalDate.of(2027, 1, 1), page.today?.date)
         assertEquals(14, page.today?.highCelsius)
@@ -72,7 +72,7 @@ class DailyForecastTest {
         assertEquals(3, page.today?.highCelsius)
 
         app.now = Instant.parse("2026-12-31T05:00:00Z")
-        app.refreshInVain()
+        app.reopen()
 
         assertEquals(LocalDate.of(2026, 12, 31), page.today?.date)
         assertEquals(5, page.today?.highCelsius)
@@ -135,7 +135,7 @@ class DailyForecastTest {
         assertEquals(1, page.comingDays.size)
 
         app.now = Instant.parse("2027-01-09T15:00:00Z")
-        app.refreshInVain()
+        app.reopen()
 
         assertEquals(emptyList<ComingDay>(), page.comingDays)
         assertNull(page.today)

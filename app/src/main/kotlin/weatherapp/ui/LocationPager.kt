@@ -19,7 +19,7 @@ import weatherapp.core.SavedLocations
 
 /** The saved locations' pages, side by side in list order. Opens on the selected location. */
 @Composable
-fun LocationPager(saved: SavedLocations, onSelect: (Place) -> Unit, onOpenList: () -> Unit) {
+fun LocationPager(saved: SavedLocations, onSelect: (Place) -> Unit, onRetry: () -> Unit, onOpenList: () -> Unit) {
     val current by rememberUpdatedState(saved)
     val pager = rememberPagerState(initialPage = saved.selectedIndex) { current.locations.size }
 
@@ -40,7 +40,7 @@ fun LocationPager(saved: SavedLocations, onSelect: (Place) -> Unit, onOpenList: 
     Box {
         HorizontalPager(pager) { index ->
             // Null for a moment while the pager catches up with a shorter list.
-            saved.locations.getOrNull(index)?.let { LocationPage(it.page) }
+            saved.locations.getOrNull(index)?.let { LocationPage(it.page, onRetry) }
         }
         ActionButton(
             icon = R.drawable.action_list,

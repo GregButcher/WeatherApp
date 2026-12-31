@@ -6,10 +6,14 @@ import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.time.LocalDateTime
 import java.time.LocalTime
+import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -33,7 +37,10 @@ sealed interface LocationPageState {
         override val locationName: String,
         val temperatureCelsius: Int?,
         val condition: Condition?,
-        val updatedAt: Instant,
+        /** When the forecast was fetched, in the phone's time. */
+        val updatedAt: LocalDateTime,
+        /** Whether [updatedAt] is on this day, by the phone's date. */
+        val updatedToday: Boolean,
         /** The next 24 hours, from the one in progress. Fewer when the forecast ends sooner. */
         val comingHours: List<ComingHour> = emptyList(),
         /** Ten days from today. Fewer when the forecast ends sooner. */
@@ -99,17 +106,29 @@ sealed interface PlaceSearchState {
     data class Results(val places: List<Place>) : PlaceSearchState
 }
 
-/** The saved locations are read from [savedLocationsFile] at once, so that the right page opens first. */
+/**
+ * The saved locations and their last forecasts are read from [savedLocationsFile] and [forecastsFolder] at
+ * once, so that the right page opens first, with its weather.
+ */
 class WeatherCore(
     private val forecastSource: ForecastSource,
     private val placeSearch: PlaceSearch,
     savedLocationsFile: File,
+    forecastsFolder: File,
     private val clock: Clock,
+    /** Asked each time, as it changes when the user travels. */
+    private val phoneTimeZone: () -> ZoneId = ZoneId::systemDefault,
 ) {
     private val store = SavedLocationsStore(savedLocationsFile)
+    private val forecastStore = ForecastStore(forecastsFolder)
     private val storing = Mutex()
+    private val refreshing = ConcurrentHashMap<Coordinates, Mutex>()
 
-    private val _savedLocations = MutableStateFlow(store.read())
+    private val _savedLocations = MutableStateFlow(
+        store.read().mapLocations { location ->
+            forecastStore.read(location.place)?.let { location.showing(it) } ?: location
+        },
+    )
 
     /** The saved locations with their pages. When there are none, search is open instead. */
     val savedLocations: StateFlow<SavedLocations> = _savedLocations.asStateFlow()
@@ -151,15 +170,15 @@ class WeatherCore(
         if (thisSearch == latestSearch.get()) _placeSearchState.value = outcome
     }
 
-    /** Makes [place] the selected location, saving it if it is new, and fetches its forecast. */
+    /** Makes [place] the selected location, saving it if it is new, and refreshes its forecast if that is old. */
     suspend fun saveAndSelect(place: Place) {
         val stored = change({ it.add(place) }, onDone = ::closeSearch)
         if (!stored) _placeSearchState.value = PlaceSearchState.SaveFailed
     }
 
     /**
-     * Makes a saved location the selected one and fetches its forecast. The selection changes before this
-     * first suspends, so that a screen drawn next already shows it.
+     * Makes a saved location the selected one and refreshes its forecast if that is old. The selection
+     * changes before this first suspends, so that a screen drawn next already shows it.
      */
     suspend fun select(place: Place) {
         val before = _savedLocations.value.selected
@@ -183,19 +202,31 @@ class WeatherCore(
      * there are none left. Returns false if the deletion couldn't be stored.
      */
     suspend fun delete(place: Place): Boolean =
-        change({ it.delete(place) }, onDone = { if (_savedLocations.value.locations.isEmpty()) openSearch() })
+        change(
+            { it.delete(place) },
+            onDone = {
+                if (_savedLocations.value.locations.isEmpty()) openSearch()
+                withContext(Dispatchers.IO) { forecastStore.delete(place) }
+            },
+        )
 
-    /** Fetches the selected location's forecast. Does nothing when there are no saved locations. */
+    /**
+     * Fetches the selected location's forecast, unless the last one is recent enough. Does nothing when there
+     * are no saved locations.
+     */
     suspend fun refresh() {
         _savedLocations.value.selected?.let { refresh(it.place) }
     }
 
     /**
-     * Stores the result of [transform] if it changes anything, then shows it and calls [onDone]. Fetches the
-     * forecast if another location is selected as a result. Returns false, with nothing changed and [onDone]
-     * not called, if it couldn't be stored.
+     * Stores the result of [transform] if it changes anything, then shows it and calls [onDone]. If another
+     * location is selected as a result, refreshes its forecast if that is old. Returns false, with nothing
+     * changed and [onDone] not called, if it couldn't be stored.
      */
-    private suspend fun change(transform: (SavedLocations) -> SavedLocations, onDone: () -> Unit = {}): Boolean {
+    private suspend fun change(
+        transform: (SavedLocations) -> SavedLocations,
+        onDone: suspend () -> Unit = {},
+    ): Boolean {
         val newlySelected = storing.withLock {
             val current = _savedLocations.value
             val changed = transform(current)
@@ -216,18 +247,41 @@ class WeatherCore(
         return true
     }
 
-    private suspend fun refresh(place: Place) {
+    /**
+     * Fetches the forecast of a saved location, unless the last one is recent enough. One refresh of a place
+     * waits for another, and then has nothing left to do if that one succeeded.
+     */
+    private suspend fun refresh(place: Place) = refreshing.getOrPut(place.coordinates) { Mutex() }.withLock {
+        val location = _savedLocations.value.find(place)
+        if (location == null || location.forecast?.isRecentAt(clock.instant()) == true) return@withLock
+        if (location.forecast == null) showPage(place, LocationPageState.Loading(location.place.name))
+
         val forecast = try {
             forecastSource.forecast(place.coordinates)
         } catch (_: ForecastUnavailableException) {
-            null
-        }
-        _savedLocations.update { saved ->
-            saved.update(place) {
-                // A failed refresh never replaces the last forecast.
-                val latest = forecast ?: it.forecast
-                if (latest != null) it.showing(latest) else it.copy(page = LocationPageState.Unavailable(place.name))
+            if (location.forecast == null) {
+                showPage(place, LocationPageState.Unavailable(location.place.name))
+            } else {
+                // The last forecast stays, moved on to the present time.
+                _savedLocations.update { saved -> saved.update(place) { it.showing(location.forecast) } }
             }
+            return@withLock
+        }
+        _savedLocations.update { saved -> saved.update(place) { it.showing(forecast) } }
+        // Stored even if the app is closed just now, as the answer is already here.
+        withContext(NonCancellable) { storeForecast(place, forecast) }
+    }
+
+    private fun showPage(place: Place, page: LocationPageState) =
+        _savedLocations.update { saved -> saved.update(place) { it.copy(page = page) } }
+
+    private suspend fun storeForecast(place: Place, forecast: Forecast) = storing.withLock {
+        // The place may have been deleted while its forecast was on the way.
+        if (_savedLocations.value.find(place) == null) return@withLock
+        try {
+            withContext(Dispatchers.IO) { forecastStore.write(place, forecast) }
+        } catch (_: IOException) {
+            // The forecast is shown all the same. Only having it after a restart is lost.
         }
     }
 
@@ -235,7 +289,7 @@ class WeatherCore(
     suspend fun followTime() {
         while (true) {
             _savedLocations.update { saved ->
-                saved.copy(locations = saved.locations.map { if (it.forecast != null) it.showing(it.forecast) else it })
+                saved.mapLocations { if (it.forecast != null) it.showing(it.forecast) else it }
             }
             // Every minute rather than every hour, so that a change to the phone's clock is soon noticed too.
             delay(MILLIS_PER_MINUTE - clock.millis() % MILLIS_PER_MINUTE)
@@ -245,13 +299,16 @@ class WeatherCore(
     /** Works out the page from [forecast] at the present time. */
     private fun SavedLocation.showing(forecast: Forecast): SavedLocation {
         val now = clock.instant()
+        val phoneZone = phoneTimeZone()
+        val updatedAt = LocalDateTime.ofInstant(forecast.fetchedAt, phoneZone)
         return copy(
             forecast = forecast,
             page = LocationPageState.Showing(
                 locationName = place.name,
                 temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
                 condition = forecast.current.condition,
-                updatedAt = forecast.fetchedAt,
+                updatedAt = updatedAt,
+                updatedToday = updatedAt.toLocalDate() == now.atZone(phoneZone).toLocalDate(),
                 comingHours = forecast.comingHours(now),
                 comingDays = forecast.comingDays(now),
                 details = forecast.details(now),
@@ -262,6 +319,10 @@ class WeatherCore(
 
 private const val MILLIS_PER_MINUTE = 60_000L
 private const val COMING_HOURS = 24
+private val RECENT = Duration.ofMinutes(15)
+
+/** A forecast from the future is not recent: the phone's clock was wrong when it was fetched, or is now. */
+private fun Forecast.isRecentAt(now: Instant): Boolean = Duration.between(fetchedAt, now) in Duration.ZERO..RECENT
 
 private fun Forecast.comingHours(now: Instant): List<ComingHour> = hours
     .filter { it.startsAt + Duration.ofHours(1) > now }

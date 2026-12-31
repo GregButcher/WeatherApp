@@ -93,6 +93,7 @@ private fun WeatherScreens(core: WeatherCore, scope: CoroutineScope) {
         LocationPager(
             saved = saved,
             onSelect = { scope.launch { core.select(it) } },
+            onRetry = { scope.launch { core.refresh() } },
             onOpenList = { listOpen = true },
         )
     }
