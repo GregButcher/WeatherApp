@@ -3,6 +3,7 @@ package weatherapp.openmeteo
 import java.io.IOException
 import java.time.Clock
 import java.time.DateTimeException
+import java.time.Instant
 import java.time.ZoneId
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -14,6 +15,7 @@ import weatherapp.core.Condition
 import weatherapp.core.Coordinates
 import weatherapp.core.CurrentConditions
 import weatherapp.core.Forecast
+import weatherapp.core.ForecastHour
 import weatherapp.core.ForecastSource
 import weatherapp.core.ForecastUnavailableException
 
@@ -28,7 +30,11 @@ class OpenMeteoForecastSource(
             .addQueryParameter("latitude", coordinates.latitude.toString())
             .addQueryParameter("longitude", coordinates.longitude.toString())
             .addQueryParameter("current", "temperature_2m,weather_code")
+            .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability")
+            .addQueryParameter("forecast_days", "10")
             .addQueryParameter("timezone", "auto")
+            // Times given in location time would be ambiguous, or an hour out, around a daylight saving change.
+            .addQueryParameter("timeformat", "unixtime")
             .build()
         return try {
             openMeteoJson.decodeFromString<ForecastResponse>(client.getText(url)).toForecast()
@@ -48,16 +54,47 @@ class OpenMeteoForecastSource(
             temperatureCelsius = current.temperature,
             condition = current.weatherCode?.let(::conditionFor),
         ),
+        hours = hourly.toHours(),
     )
+
+    private fun HourlyResponse.toHours(): List<ForecastHour> {
+        val chanceByHourEnd = time.zip(chanceOfPrecipitation).toMap()
+        return time.mapIndexed { i, startsAt ->
+            ForecastHour(
+                startsAt = Instant.ofEpochSecond(startsAt),
+                temperatureCelsius = temperature.getOrNull(i),
+                condition = weatherCode.getOrNull(i)?.let(::conditionFor),
+                // Open-Meteo stamps a chance with the end of the hour it covers.
+                chanceOfPrecipitation = chanceByHourEnd[startsAt + SECONDS_PER_HOUR],
+            )
+        }
+    }
+
+    private companion object {
+        const val SECONDS_PER_HOUR = 3600L
+    }
 }
 
 @Serializable
-private data class ForecastResponse(val timezone: String, val current: CurrentResponse)
+private data class ForecastResponse(
+    val timezone: String,
+    val current: CurrentResponse,
+    val hourly: HourlyResponse = HourlyResponse(),
+)
 
 @Serializable
 private data class CurrentResponse(
     @SerialName("temperature_2m") val temperature: Double? = null,
     @SerialName("weather_code") val weatherCode: Int? = null,
+)
+
+/** Lists in step with [time], which is in seconds since 1970. */
+@Serializable
+private data class HourlyResponse(
+    val time: List<Long> = emptyList(),
+    @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
+    @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
+    @SerialName("precipitation_probability") val chanceOfPrecipitation: List<Int?> = emptyList(),
 )
 
 /** Translates the WMO weather codes listed at https://open-meteo.com/en/docs. */

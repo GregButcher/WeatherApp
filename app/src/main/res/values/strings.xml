@@ -3,6 +3,11 @@
     <string name="app_name">WeatherApp</string>
     <string name="temperature_celsius">%1$d°C</string>
     <string name="value_missing">–</string>
+    <string name="percentage">%1$d%%</string>
+    <string name="hourly_title">Coming hours</string>
+    <string name="hourly_chance_label">Chance of precipitation</string>
+    <string name="hourly_chance_description">Chance of precipitation: %1$s</string>
+    <string name="value_missing_description">not available</string>
     <string name="forecast_loading">Loading forecast…</string>
     <string name="forecast_unavailable">Couldn’t get the forecast. Reopen the app to try again.</string>
 

@@ -2,10 +2,14 @@ package weatherapp.core
 
 import java.io.File
 import java.io.IOException
+import java.time.Clock
+import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -29,8 +33,20 @@ sealed interface LocationPageState {
         val temperatureCelsius: Int?,
         val condition: Condition?,
         val updatedAt: Instant,
+        /** The next 24 hours, from the one in progress. Fewer when the forecast ends sooner. */
+        val comingHours: List<ComingHour> = emptyList(),
     ) : LocationPageState
 }
+
+/** One hour of the hourly forecast. Null values are missing from the forecast. */
+data class ComingHour(
+    /** When the hour starts, in location time. */
+    val time: LocalTime,
+    val temperatureCelsius: Int?,
+    val condition: Condition?,
+    /** A percentage, covering the hour from [time]. */
+    val chanceOfPrecipitation: Int?,
+)
 
 /** Everything the search page draws, ready to display. */
 sealed interface PlaceSearchState {
@@ -55,6 +71,7 @@ class WeatherCore(
     private val forecastSource: ForecastSource,
     private val placeSearch: PlaceSearch,
     savedLocationsFile: File,
+    private val clock: Clock,
 ) {
     private val store = SavedLocationsStore(savedLocationsFile)
     private val storing = Mutex()
@@ -173,19 +190,49 @@ class WeatherCore(
             null
         }
         _savedLocations.update { saved ->
-            saved.updatePage(place) { page ->
-                when {
-                    forecast != null -> LocationPageState.Showing(
-                        locationName = place.name,
-                        temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
-                        condition = forecast.current.condition,
-                        updatedAt = forecast.fetchedAt,
-                    )
-                    // A failed refresh never replaces a forecast already shown.
-                    page is LocationPageState.Showing -> page
-                    else -> LocationPageState.Unavailable(place.name)
-                }
+            saved.update(place) {
+                // A failed refresh never replaces the last forecast.
+                val latest = forecast ?: it.forecast
+                if (latest != null) it.showing(latest) else it.copy(page = LocationPageState.Unavailable(place.name))
             }
         }
     }
+
+    /** Keeps every page in step with the present time. Never returns, so cancel it once no page is on screen. */
+    suspend fun followTime() {
+        while (true) {
+            _savedLocations.update { saved ->
+                saved.copy(locations = saved.locations.map { if (it.forecast != null) it.showing(it.forecast) else it })
+            }
+            // Every minute rather than every hour, so that a change to the phone's clock is soon noticed too.
+            delay(MILLIS_PER_MINUTE - clock.millis() % MILLIS_PER_MINUTE)
+        }
+    }
+
+    /** Works out the page from [forecast] at the present time. */
+    private fun SavedLocation.showing(forecast: Forecast) = copy(
+        forecast = forecast,
+        page = LocationPageState.Showing(
+            locationName = place.name,
+            temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
+            condition = forecast.current.condition,
+            updatedAt = forecast.fetchedAt,
+            comingHours = forecast.comingHours(clock.instant()),
+        ),
+    )
 }
+
+private const val MILLIS_PER_MINUTE = 60_000L
+private const val COMING_HOURS = 24
+
+private fun Forecast.comingHours(now: Instant): List<ComingHour> = hours
+    .filter { it.startsAt + Duration.ofHours(1) > now }
+    .take(COMING_HOURS)
+    .map {
+        ComingHour(
+            time = it.startsAt.atZone(timeZone).toLocalTime(),
+            temperatureCelsius = it.temperatureCelsius?.roundToInt(),
+            condition = it.condition,
+            chanceOfPrecipitation = it.chanceOfPrecipitation,
+        )
+    }

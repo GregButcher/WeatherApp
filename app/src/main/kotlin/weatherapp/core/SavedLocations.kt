@@ -12,6 +12,8 @@ import kotlinx.serialization.json.Json
 data class SavedLocation(
     val place: Place,
     val page: LocationPageState = LocationPageState.Loading(place.name),
+    /** The last forecast fetched, which [page] is worked out from. */
+    internal val forecast: Forecast? = null,
 )
 
 /** The saved locations in the user's order. One is always selected unless there are none. */
@@ -56,8 +58,8 @@ data class SavedLocations(
         )
     }
 
-    internal fun updatePage(place: Place, update: (LocationPageState) -> LocationPageState) =
-        copy(locations = locations.map { if (it.place.isSamePlaceAs(place)) it.copy(page = update(it.page)) else it })
+    internal fun update(place: Place, transform: (SavedLocation) -> SavedLocation) =
+        copy(locations = locations.map { if (it.place.isSamePlaceAs(place)) transform(it) else it })
 
     private fun indexOf(place: Place) = locations.indexOfFirst { it.place.isSamePlaceAs(place) }
 }

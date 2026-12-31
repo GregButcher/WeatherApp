@@ -3,6 +3,7 @@ package weatherapp
 import java.io.File
 import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
 import mockwebserver3.Dispatcher
@@ -27,7 +28,15 @@ import weatherapp.openmeteo.OpenMeteoPlaceSearch
  */
 class WeatherCoreRule : ExternalResource() {
     val server = MockWebServer()
-    val now: Instant = Instant.parse("2026-12-28T20:37:00Z")
+    /** The present time. Tests can move it while the app is open. */
+    @Volatile
+    var now: Instant = Instant.parse("2026-12-28T20:37:00Z")
+
+    private val clock = object : Clock() {
+        override fun instant() = now
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId) = throw UnsupportedOperationException()
+    }
 
     val budapest = Place("Budapest", "Budapest", "Hungary", Coordinates(47.4979, 19.0402))
     val london = Place("London", "England", "United Kingdom", Coordinates(51.50853, -0.12574))
@@ -52,9 +61,10 @@ class WeatherCoreRule : ExternalResource() {
 
     /** Starts the app afresh. Whatever an earlier run stored is still there. */
     fun openApp() = WeatherCore(
-        forecastSource = OpenMeteoForecastSource(Clock.fixed(now, ZoneOffset.UTC), server.url("/")),
+        forecastSource = OpenMeteoForecastSource(clock, server.url("/")),
         placeSearch = OpenMeteoPlaceSearch(server.url("/")),
         savedLocationsFile = savedLocationsFile,
+        clock = clock,
     )
 
     /** Puts a folder where the saved locations file belongs, so that writing it fails. */

@@ -117,6 +117,19 @@ class LocationPageTest {
     }
 
     @Test
+    fun `asks for ten days of hourly values, with unambiguous times`() {
+        app.respondWith(app.recorded("budapest-current"))
+
+        pageAfterRefresh()
+
+        val url = app.server.takeRequest().url
+        assertEquals("temperature_2m,weather_code,precipitation_probability", url.queryParameter("hourly"))
+        assertEquals("10", url.queryParameter("forecast_days"))
+        assertEquals("auto", url.queryParameter("timezone"))
+        assertEquals("unixtime", url.queryParameter("timeformat"))
+    }
+
+    @Test
     fun `is loading until the first forecast arrives`() {
         assertEquals(LocationPageState.Loading("Budapest"), core.selectedPage)
     }

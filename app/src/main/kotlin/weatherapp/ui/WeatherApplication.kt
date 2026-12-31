@@ -20,10 +20,12 @@ class WeatherApplication : Application() {
 
     val weatherCore by lazy {
         val client = OkHttpClient()
+        val clock = Clock.systemUTC()
         WeatherCore(
-            forecastSource = OpenMeteoForecastSource(Clock.systemUTC(), client = client),
+            forecastSource = OpenMeteoForecastSource(clock, client = client),
             placeSearch = OpenMeteoPlaceSearch(client = client),
             savedLocationsFile = File(filesDir, "saved-locations.json"),
+            clock = clock,
         )
     }
 }

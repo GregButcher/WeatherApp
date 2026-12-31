@@ -32,7 +32,10 @@ class MainActivity : ComponentActivity() {
         val app = application as WeatherApplication
         val core = app.weatherCore
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { core.refresh() }
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                launch { core.followTime() }
+                core.refresh()
+            }
         }
 
         setContent {
