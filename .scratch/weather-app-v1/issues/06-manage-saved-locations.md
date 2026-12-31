@@ -18,8 +18,10 @@
 
 ## Comments
 
-Implemented. All criteria are met: the saved location rules are covered by tests at the seam, and swiping, the list screen, restarting the app, rotation and deleting the last location were checked by hand on the emulator. Not yet installed on the S23.
+Implemented. All criteria are met: the saved location rules are covered by tests at the seam, and swiping, the list screen, restarting the app, rotation and deleting the last location were checked by hand on the emulator.
 
 What identifies a place, left open by ticket 02: its coordinates. A place whose name or region changes in Open-Meteo's data is still recognised. One whose coordinates are corrected would be saved twice.
 
 Reordering uses up and down buttons rather than dragging. Deleting happens at once, with no confirmation; ticket 11 adds one for locations a widget uses.
+
+Installed on the S23, where the user could not reproduce the double-tap issue in ticket 14.

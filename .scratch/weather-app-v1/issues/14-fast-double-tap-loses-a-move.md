@@ -10,7 +10,7 @@ This was found by reading the code while reviewing ticket 06. It has not been re
 
 **Blocked by:** None
 
-**Status:** ready-for-agent
+**Status:** wontfix
 
 - [ ] Two overlapping moves of the same location in the same direction move it two steps
 - [ ] Moving past either end still leaves the location at that end
@@ -19,6 +19,6 @@ This was found by reading the code while reviewing ticket 06. It has not been re
 
 ## Comments
 
-The user tried it on the S23 and could not reproduce it.
+The user tried it on the S23 and could not reproduce it. Closed for that reason; reopen it if it ever shows up in use.
 
 Suggested fix: have the core move a location by a number of steps, applied to the order at that moment, instead of to a position chosen by the screen.
