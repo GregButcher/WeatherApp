@@ -6,13 +6,19 @@
 
 **Blocked by:** 01
 
-**Status:** ready-for-agent
+**Status:** resolved
 
-- [ ] First launch, with no saved locations, opens search
-- [ ] Results show name, region and country
-- [ ] Choosing a result saves it, makes it the selected location and shows its weather
-- [ ] The saved location and selected location survive closing the app and restarting the phone
-- [ ] A search with no matches and a search that fails offline show different, clear messages
-- [ ] Place search has its own interface, separate from the forecast source
-- [ ] The built-in place from ticket 01 is removed
-- [ ] Search with results, with no results and offline is tested at the seam
+- [x] First launch, with no saved locations, opens search
+- [x] Results show name, region and country
+- [x] Choosing a result saves it, makes it the selected location and shows its weather
+- [x] The saved location and selected location survive closing the app and restarting the phone
+- [x] A search with no matches and a search that fails offline show different, clear messages
+- [x] Place search has its own interface, separate from the forecast source
+- [x] The built-in place from ticket 01 is removed
+- [x] Search with results, with no results and offline is tested at the seam
+
+## Comments
+
+Implemented. All criteria are met: covered by tests at the seam, and checked by hand on the API 37 emulator, including no matches, airplane mode, and restarting the app and the phone. Not yet installed on the S23.
+
+For ticket 06: a place counts as already saved only if its name, region, country and coordinates all match, so a place whose details change in Open-Meteo's data would be saved twice. Settle what identifies a place there.

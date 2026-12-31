@@ -4,17 +4,12 @@ import java.io.IOException
 import java.time.Clock
 import java.time.DateTimeException
 import java.time.ZoneId
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.SerializationException
-import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
-import okhttp3.Request
-import okhttp3.coroutines.executeAsync
 import weatherapp.core.Condition
 import weatherapp.core.Coordinates
 import weatherapp.core.CurrentConditions
@@ -27,8 +22,6 @@ class OpenMeteoForecastSource(
     private val baseUrl: HttpUrl = "https://api.open-meteo.com/".toHttpUrl(),
     private val client: OkHttpClient = OkHttpClient(),
 ) : ForecastSource {
-    private val json = Json { ignoreUnknownKeys = true }
-
     override suspend fun forecast(coordinates: Coordinates): Forecast {
         val url = baseUrl.newBuilder()
             .addPathSegments("v1/forecast")
@@ -38,7 +31,7 @@ class OpenMeteoForecastSource(
             .addQueryParameter("timezone", "auto")
             .build()
         return try {
-            json.decodeFromString<ForecastResponse>(get(url)).toForecast()
+            openMeteoJson.decodeFromString<ForecastResponse>(client.getText(url)).toForecast()
         } catch (e: IOException) {
             throw ForecastUnavailableException(e)
         } catch (e: SerializationException) {
@@ -47,12 +40,6 @@ class OpenMeteoForecastSource(
             throw ForecastUnavailableException(e)
         }
     }
-
-    private suspend fun get(url: HttpUrl): String =
-        client.newCall(Request(url)).executeAsync().use { response ->
-            if (!response.isSuccessful) throw IOException("Open-Meteo answered ${response.code}")
-            withContext(Dispatchers.IO) { response.body.string() }
-        }
 
     private fun ForecastResponse.toForecast() = Forecast(
         fetchedAt = clock.instant(),

@@ -3,8 +3,6 @@ package weatherapp.core
 import java.time.Instant
 import java.time.ZoneId
 
-data class Coordinates(val latitude: Double, val longitude: Double)
-
 /** A forecast in the app's own model. Units are fixed, and values the source lacks are null. */
 data class Forecast(
     val fetchedAt: Instant,

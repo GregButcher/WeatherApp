@@ -1,0 +1,76 @@
+package weatherapp
+
+import java.io.File
+import java.time.Clock
+import java.time.Instant
+import java.time.ZoneOffset
+import java.util.concurrent.TimeUnit
+import mockwebserver3.Dispatcher
+import mockwebserver3.MockResponse
+import mockwebserver3.MockWebServer
+import mockwebserver3.RecordedRequest
+import org.junit.rules.ExternalResource
+import org.junit.rules.TemporaryFolder
+import org.junit.rules.Timeout
+import org.junit.runner.Description
+import org.junit.runners.model.Statement
+import weatherapp.core.Coordinates
+import weatherapp.core.Place
+import weatherapp.core.WeatherCore
+import weatherapp.openmeteo.OpenMeteoForecastSource
+import weatherapp.openmeteo.OpenMeteoPlaceSearch
+
+/**
+ * The app's one test seam: the real weather core against a fake web server returning recorded
+ * Open-Meteo responses, at a time the test sets. Tests check the core's display-ready state.
+ */
+class WeatherCoreRule : ExternalResource() {
+    val server = MockWebServer()
+    val now: Instant = Instant.parse("2026-12-28T20:37:00Z")
+
+    val budapest = Place("Budapest", "Budapest", "Hungary", Coordinates(47.4979, 19.0402))
+
+    private val files = TemporaryFolder()
+    val savedLocationsFile by lazy { File(files.root, "saved-locations.json") }
+
+    /** Gives up on a test that waits for something that never happens. */
+    override fun apply(base: Statement, description: Description): Statement =
+        Timeout.seconds(10).apply(super.apply(base, description), description)
+
+    override fun before() {
+        files.create()
+        server.start()
+    }
+
+    override fun after() {
+        server.close()
+        files.delete()
+    }
+
+    /** Starts the app afresh. Whatever an earlier run stored is still there. */
+    fun openApp() = WeatherCore(
+        forecastSource = OpenMeteoForecastSource(Clock.fixed(now, ZoneOffset.UTC), server.url("/")),
+        placeSearch = OpenMeteoPlaceSearch(server.url("/")),
+        savedLocationsFile = savedLocationsFile,
+    )
+
+    fun respondWith(body: String, code: Int = 200) =
+        server.enqueue(MockResponse(code = code, body = body))
+
+    /** A response that arrives after any the server gives at once. */
+    fun late(body: String, code: Int = 200, delayMillis: Long = 500): MockResponse = MockResponse.Builder()
+        .code(code)
+        .body(body)
+        .headersDelay(delayMillis, TimeUnit.MILLISECONDS)
+        .build()
+
+    /** Answers by request, for tests where requests overlap. */
+    fun respondBy(answer: (RecordedRequest) -> MockResponse) {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = answer(request)
+        }
+    }
+
+    fun recorded(name: String): String =
+        checkNotNull(javaClass.getResource("/open-meteo/$name.json")).readText()
+}

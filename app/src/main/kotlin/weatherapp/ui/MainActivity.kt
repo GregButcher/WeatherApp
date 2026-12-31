@@ -21,7 +21,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
 
-        val core = (application as WeatherApplication).weatherCore
+        val app = application as WeatherApplication
+        val core = app.weatherCore
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) { core.refresh() }
         }
@@ -32,7 +33,17 @@ class MainActivity : ComponentActivity() {
                 if (isSystemInDarkTheme()) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
             MaterialTheme(colors) {
                 val page by core.locationPage.collectAsStateWithLifecycle()
-                LocationPage(page)
+                when (val shown = page) {
+                    null -> {
+                        val search by core.placeSearchState.collectAsStateWithLifecycle()
+                        SearchPage(
+                            state = search,
+                            onSearch = { app.scope.launch { core.search(it) } },
+                            onChoose = { app.scope.launch { core.saveAndSelect(it) } },
+                        )
+                    }
+                    else -> LocationPage(shown)
+                }
             }
         }
     }

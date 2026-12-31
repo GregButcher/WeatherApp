@@ -6,6 +6,14 @@
     <string name="forecast_loading">Loading forecast…</string>
     <string name="forecast_unavailable">Couldn’t get the forecast. Reopen the app to try again.</string>
 
+    <string name="search_title">Find a place</string>
+    <string name="search_label">Place name</string>
+    <string name="search_button">Search</string>
+    <string name="search_searching">Searching…</string>
+    <string name="search_no_matches">No places match “%1$s”. Check the spelling or try another name.</string>
+    <string name="search_failed">Couldn’t search. Check your internet connection and try again.</string>
+    <string name="search_save_failed">Couldn’t save the place. Check that your phone has free storage and try again.</string>
+
     <string name="condition_clear">Clear</string>
     <string name="condition_partly_cloudy">Partly cloudy</string>
     <string name="condition_cloudy">Cloudy</string>
