@@ -118,7 +118,7 @@ class LocationPageTest {
 
     @Test
     fun `is loading until the first forecast arrives`() {
-        assertEquals(LocationPageState.Loading("Budapest"), core.locationPage.value)
+        assertEquals(LocationPageState.Loading("Budapest"), core.selectedPage)
     }
 
     @Test
@@ -176,7 +176,7 @@ class LocationPageTest {
 
     private fun pageAfterRefresh(): LocationPageState? = runBlocking {
         core.refresh()
-        core.locationPage.value
+        core.selectedPage
     }
 
     private val nothingKnown =

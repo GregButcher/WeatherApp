@@ -9,6 +9,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -55,21 +57,33 @@ class WeatherCore(
     savedLocationsFile: File,
 ) {
     private val store = SavedLocationsStore(savedLocationsFile)
-    private val saving = Mutex()
+    private val storing = Mutex()
 
-    @Volatile
-    private var savedLocations = store.read()
+    private val _savedLocations = MutableStateFlow(store.read())
 
-    private val _locationPage =
-        MutableStateFlow<LocationPageState?>(savedLocations.selected?.let { LocationPageState.Loading(it.name) })
+    /** The saved locations with their pages. When there are none, search is open instead. */
+    val savedLocations: StateFlow<SavedLocations> = _savedLocations.asStateFlow()
 
-    /** The selected location's page, or null when there are no saved locations and search opens instead. */
-    val locationPage: StateFlow<LocationPageState?> = _locationPage.asStateFlow()
+    private val _placeSearchState = MutableStateFlow<PlaceSearchState?>(
+        if (_savedLocations.value.locations.isEmpty()) PlaceSearchState.Idle else null,
+    )
 
-    private val _placeSearchState = MutableStateFlow<PlaceSearchState>(PlaceSearchState.Idle)
-    val placeSearchState: StateFlow<PlaceSearchState> = _placeSearchState.asStateFlow()
+    /** The search page, or null while search is closed. It is always open when there are no saved locations. */
+    val placeSearchState: StateFlow<PlaceSearchState?> = _placeSearchState.asStateFlow()
 
     private val latestSearch = AtomicInteger()
+
+    fun openSearch() = resetSearch(PlaceSearchState.Idle)
+
+    /** Does nothing when there are no saved locations to go back to. */
+    fun closeSearch() {
+        if (_savedLocations.value.locations.isNotEmpty()) resetSearch(null)
+    }
+
+    private fun resetSearch(state: PlaceSearchState?) {
+        latestSearch.incrementAndGet() // The answer to a search still running is no longer wanted.
+        _placeSearchState.value = state
+    }
 
     suspend fun search(name: String) {
         val trimmed = name.trim()
@@ -89,43 +103,89 @@ class WeatherCore(
 
     /** Makes [place] the selected location, saving it if it is new, and fetches its forecast. */
     suspend fun saveAndSelect(place: Place) {
-        saving.withLock {
-            if (place == savedLocations.selected) return // such as a second tap on the same result
-            val updated = savedLocations.select(place)
-            try {
-                withContext(Dispatchers.IO) { store.write(updated) }
-            } catch (_: IOException) {
-                _placeSearchState.value = PlaceSearchState.SaveFailed
-                return
-            }
-            savedLocations = updated
-            _locationPage.value = LocationPageState.Loading(place.name)
-            _placeSearchState.value = PlaceSearchState.Idle
-        }
-        refresh()
+        val stored = change({ it.add(place) }, onDone = ::closeSearch)
+        if (!stored) _placeSearchState.value = PlaceSearchState.SaveFailed
     }
+
+    /**
+     * Makes a saved location the selected one and fetches its forecast. The selection changes before this
+     * first suspends, so that a screen drawn next already shows it.
+     */
+    suspend fun select(place: Place) {
+        val before = _savedLocations.value.selected
+        val after = _savedLocations.updateAndGet { it.select(place) }.selected
+        if (after?.place == before?.place) return
+        storing.withLock {
+            try {
+                withContext(Dispatchers.IO) { store.write(_savedLocations.value) }
+            } catch (_: IOException) {
+                // The location is shown all the same. Only reopening the app on it is lost.
+            }
+        }
+        refresh(place)
+    }
+
+    /** Moves a saved location to [toIndex] in the list. Returns false if the new order couldn't be stored. */
+    suspend fun move(place: Place, toIndex: Int): Boolean = change({ it.move(place, toIndex) })
+
+    /**
+     * Deletes a saved location. If it was selected, another one is selected instead, or search opens when
+     * there are none left. Returns false if the deletion couldn't be stored.
+     */
+    suspend fun delete(place: Place): Boolean =
+        change({ it.delete(place) }, onDone = { if (_savedLocations.value.locations.isEmpty()) openSearch() })
 
     /** Fetches the selected location's forecast. Does nothing when there are no saved locations. */
     suspend fun refresh() {
-        val place = savedLocations.selected ?: return
+        _savedLocations.value.selected?.let { refresh(it.place) }
+    }
+
+    /**
+     * Stores the result of [transform] if it changes anything, then shows it and calls [onDone]. Fetches the
+     * forecast if another location is selected as a result. Returns false, with nothing changed and [onDone]
+     * not called, if it couldn't be stored.
+     */
+    private suspend fun change(transform: (SavedLocations) -> SavedLocations, onDone: () -> Unit = {}): Boolean {
+        val newlySelected = storing.withLock {
+            val current = _savedLocations.value
+            val changed = transform(current)
+            if (changed != current) {
+                try {
+                    withContext(Dispatchers.IO) { store.write(changed) }
+                } catch (_: IOException) {
+                    return false
+                }
+            }
+            // Applied afresh, as a selection or a forecast may have changed the saved locations meanwhile.
+            val before = _savedLocations.value.selected?.place
+            val after = _savedLocations.updateAndGet(transform).selected?.place
+            onDone()
+            after.takeIf { it != before }
+        }
+        newlySelected?.let { refresh(it) }
+        return true
+    }
+
+    private suspend fun refresh(place: Place) {
         val forecast = try {
             forecastSource.forecast(place.coordinates)
         } catch (_: ForecastUnavailableException) {
             null
         }
-        // Another location may have been selected while this one's forecast was on its way.
-        if (place != savedLocations.selected) return
-
-        if (forecast != null) {
-            _locationPage.value = LocationPageState.Showing(
-                locationName = place.name,
-                temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
-                condition = forecast.current.condition,
-                updatedAt = forecast.fetchedAt,
-            )
-        } else if (_locationPage.value !is LocationPageState.Showing) {
-            // A failed refresh never replaces a forecast already shown.
-            _locationPage.value = LocationPageState.Unavailable(place.name)
+        _savedLocations.update { saved ->
+            saved.updatePage(place) { page ->
+                when {
+                    forecast != null -> LocationPageState.Showing(
+                        locationName = place.name,
+                        temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
+                        condition = forecast.current.condition,
+                        updatedAt = forecast.fetchedAt,
+                    )
+                    // A failed refresh never replaces a forecast already shown.
+                    page is LocationPageState.Showing -> page
+                    else -> LocationPageState.Unavailable(place.name)
+                }
+            }
         }
     }
 }

@@ -14,6 +14,14 @@
     <string name="search_failed">Couldn’t search. Check your internet connection and try again.</string>
     <string name="search_save_failed">Couldn’t save the place. Check that your phone has free storage and try again.</string>
 
+    <string name="back">Back</string>
+    <string name="locations_title">Saved locations</string>
+    <string name="locations_add">Add a location</string>
+    <string name="locations_move_up">Move %1$s up</string>
+    <string name="locations_move_down">Move %1$s down</string>
+    <string name="locations_delete">Delete %1$s</string>
+    <string name="locations_change_failed">Couldn’t save the change. Check that your phone has free storage and try again.</string>
+
     <string name="condition_clear">Clear</string>
     <string name="condition_partly_cloudy">Partly cloudy</string>
     <string name="condition_cloudy">Cloudy</string>

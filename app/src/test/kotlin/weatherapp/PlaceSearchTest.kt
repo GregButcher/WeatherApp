@@ -159,7 +159,7 @@ class PlaceSearchTest {
         assertTrue(core.placeSearchState.value is PlaceSearchState.Results)
     }
 
-    private fun stateAfterSearching(name: String): PlaceSearchState = runBlocking {
+    private fun stateAfterSearching(name: String): PlaceSearchState? = runBlocking {
         core.search(name)
         core.placeSearchState.value
     }

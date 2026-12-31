@@ -3,6 +3,7 @@ package weatherapp.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -39,18 +40,27 @@ import androidx.compose.ui.unit.dp
 import weatherapp.core.Place
 import weatherapp.core.PlaceSearchState
 
+/** [onBack] is null when there is nothing to go back to. */
 @Composable
-fun SearchPage(state: PlaceSearchState, onSearch: (String) -> Unit, onChoose: (Place) -> Unit) {
+fun SearchPage(
+    state: PlaceSearchState,
+    onBack: (() -> Unit)?,
+    onSearch: (String) -> Unit,
+    onChoose: (Place) -> Unit,
+) {
     Surface(Modifier.fillMaxSize()) {
         Column(
-            modifier = Modifier.safeDrawingPadding().padding(top = 24.dp),
+            modifier = Modifier.safeDrawingPadding().padding(top = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                text = stringResource(R.string.search_title),
-                modifier = Modifier.padding(horizontal = 16.dp),
-                style = MaterialTheme.typography.headlineMedium,
-            )
+            Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                onBack?.let { ActionButton(R.drawable.action_back, stringResource(R.string.back), it) }
+                Text(
+                    text = stringResource(R.string.search_title),
+                    modifier = Modifier.padding(horizontal = 8.dp),
+                    style = MaterialTheme.typography.headlineMedium,
+                )
+            }
             SearchField(onSearch, Modifier.padding(horizontal = 16.dp))
             when (state) {
                 is PlaceSearchState.Idle -> {}
@@ -106,12 +116,15 @@ private fun SearchMessage(text: String) {
 private fun Results(places: List<Place>, onChoose: (Place) -> Unit) {
     LazyColumn {
         items(places) { place ->
-            val regionAndCountry = listOfNotNull(place.region, place.country).joinToString()
             ListItem(
                 headlineContent = { Text(place.name) },
-                supportingContent = regionAndCountry.takeIf { it.isNotEmpty() }?.let { { Text(it) } },
+                supportingContent = place.regionAndCountry?.let { { Text(it) } },
                 modifier = Modifier.clickable { onChoose(place) },
             )
         }
     }
 }
+
+/** Null for places that have neither. */
+internal val Place.regionAndCountry: String?
+    get() = listOfNotNull(region, country).joinToString().ifEmpty { null }
