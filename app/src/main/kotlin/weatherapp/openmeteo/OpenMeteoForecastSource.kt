@@ -15,6 +15,7 @@ import weatherapp.core.Condition
 import weatherapp.core.Coordinates
 import weatherapp.core.CurrentConditions
 import weatherapp.core.Forecast
+import weatherapp.core.ForecastDay
 import weatherapp.core.ForecastHour
 import weatherapp.core.ForecastSource
 import weatherapp.core.ForecastUnavailableException
@@ -29,8 +30,12 @@ class OpenMeteoForecastSource(
             .addPathSegments("v1/forecast")
             .addQueryParameter("latitude", coordinates.latitude.toString())
             .addQueryParameter("longitude", coordinates.longitude.toString())
-            .addQueryParameter("current", "temperature_2m,weather_code")
+            .addQueryParameter("current", "temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m")
             .addQueryParameter("hourly", "temperature_2m,weather_code,precipitation_probability")
+            .addQueryParameter(
+                "daily",
+                "weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset",
+            )
             .addQueryParameter("forecast_days", "10")
             .addQueryParameter("timezone", "auto")
             // Times given in location time would be ambiguous, or an hour out, around a daylight saving change.
@@ -47,15 +52,22 @@ class OpenMeteoForecastSource(
         }
     }
 
-    private fun ForecastResponse.toForecast() = Forecast(
-        fetchedAt = clock.instant(),
-        timeZone = ZoneId.of(timezone),
-        current = CurrentConditions(
-            temperatureCelsius = current.temperature,
-            condition = current.weatherCode?.let(::conditionFor),
-        ),
-        hours = hourly.toHours(),
-    )
+    private fun ForecastResponse.toForecast(): Forecast {
+        val timeZone = ZoneId.of(timezone)
+        val hours = hourly.toHours()
+        return Forecast(
+            fetchedAt = clock.instant(),
+            timeZone = timeZone,
+            current = CurrentConditions(
+                temperatureCelsius = current.temperature,
+                condition = current.weatherCode?.let(::conditionFor),
+                windKmPerHour = current.windSpeed,
+                humidity = current.humidity,
+            ),
+            hours = hours,
+            days = daily.toDays(timeZone, hours),
+        )
+    }
 
     private fun HourlyResponse.toHours(): List<ForecastHour> {
         val chanceByHourEnd = time.zip(chanceOfPrecipitation).toMap()
@@ -70,8 +82,35 @@ class OpenMeteoForecastSource(
         }
     }
 
+    private fun DailyResponse.toDays(timeZone: ZoneId, hours: List<ForecastHour>): List<ForecastDay> {
+        val hoursByDate = hours.groupBy { it.startsAt.atZone(timeZone).toLocalDate() }
+        return time.mapIndexed { i, startsAt ->
+            // Open-Meteo applies one offset to the whole forecast, so beyond a daylight saving change its days
+            // start an hour before or after midnight. Their middle is always on the right date.
+            val date = Instant.ofEpochSecond(startsAt + SECONDS_PER_DAY / 2).atZone(timeZone).toLocalDate()
+            val sunrise = sunrise.getOrNull(i)
+            val sunset = sunset.getOrNull(i)
+            // When the sun stays down all day both are given as the start of the day. When it stays up they are
+            // the start and end of the day.
+            val sunRisesAndSets =
+                sunrise == null || sunset == null || sunset - sunrise in 1 until SECONDS_PER_DAY
+            ForecastDay(
+                date = date,
+                highCelsius = high.getOrNull(i),
+                lowCelsius = low.getOrNull(i),
+                condition = weatherCode.getOrNull(i)?.let(::conditionFor),
+                // Open-Meteo's own daily figure takes in the hour before midnight, which is the day before's.
+                chanceOfPrecipitation = hoursByDate[date].orEmpty().mapNotNull { it.chanceOfPrecipitation }.maxOrNull(),
+                highestUvIndex = highestUvIndex.getOrNull(i),
+                sunrise = sunrise?.takeIf { sunRisesAndSets }?.let(Instant::ofEpochSecond),
+                sunset = sunset?.takeIf { sunRisesAndSets }?.let(Instant::ofEpochSecond),
+            )
+        }
+    }
+
     private companion object {
         const val SECONDS_PER_HOUR = 3600L
+        const val SECONDS_PER_DAY = 24 * SECONDS_PER_HOUR
     }
 }
 
@@ -80,12 +119,15 @@ private data class ForecastResponse(
     val timezone: String,
     val current: CurrentResponse,
     val hourly: HourlyResponse = HourlyResponse(),
+    val daily: DailyResponse = DailyResponse(),
 )
 
 @Serializable
 private data class CurrentResponse(
     @SerialName("temperature_2m") val temperature: Double? = null,
     @SerialName("weather_code") val weatherCode: Int? = null,
+    @SerialName("wind_speed_10m") val windSpeed: Double? = null,
+    @SerialName("relative_humidity_2m") val humidity: Int? = null,
 )
 
 /** Lists in step with [time], which is in seconds since 1970. */
@@ -95,6 +137,18 @@ private data class HourlyResponse(
     @SerialName("temperature_2m") val temperature: List<Double?> = emptyList(),
     @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
     @SerialName("precipitation_probability") val chanceOfPrecipitation: List<Int?> = emptyList(),
+)
+
+/** Lists in step with [time], the start of each day in seconds since 1970. */
+@Serializable
+private data class DailyResponse(
+    val time: List<Long> = emptyList(),
+    @SerialName("weather_code") val weatherCode: List<Int?> = emptyList(),
+    @SerialName("temperature_2m_max") val high: List<Double?> = emptyList(),
+    @SerialName("temperature_2m_min") val low: List<Double?> = emptyList(),
+    @SerialName("uv_index_max") val highestUvIndex: List<Double?> = emptyList(),
+    val sunrise: List<Long?> = emptyList(),
+    val sunset: List<Long?> = emptyList(),
 )
 
 /** Translates the WMO weather codes listed at https://open-meteo.com/en/docs. */

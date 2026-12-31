@@ -5,6 +5,7 @@ import java.io.IOException
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.time.LocalTime
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.math.roundToInt
@@ -35,7 +36,13 @@ sealed interface LocationPageState {
         val updatedAt: Instant,
         /** The next 24 hours, from the one in progress. Fewer when the forecast ends sooner. */
         val comingHours: List<ComingHour> = emptyList(),
-    ) : LocationPageState
+        /** Ten days from today. Fewer when the forecast ends sooner. */
+        val comingDays: List<ComingDay> = emptyList(),
+        val details: WeatherDetails = WeatherDetails(),
+    ) : LocationPageState {
+        /** Null when the forecast doesn't cover today. */
+        val today: ComingDay? get() = comingDays.firstOrNull { it.isToday }
+    }
 }
 
 /** One hour of the hourly forecast. Null values are missing from the forecast. */
@@ -46,6 +53,32 @@ data class ComingHour(
     val condition: Condition?,
     /** A percentage, covering the hour from [time]. */
     val chanceOfPrecipitation: Int?,
+)
+
+/** One day of the daily forecast. Null values are missing from the forecast. */
+data class ComingDay(
+    /** The date at the location. */
+    val date: LocalDate,
+    /** Whether it is this day at the location now, whatever the date is on the phone. */
+    val isToday: Boolean,
+    val highCelsius: Int?,
+    val lowCelsius: Int?,
+    val condition: Condition?,
+    /** A percentage: the highest hourly chance of the day. */
+    val chanceOfPrecipitation: Int?,
+)
+
+/** Null values are missing from the forecast. */
+data class WeatherDetails(
+    /** The current wind speed. */
+    val windKmPerHour: Int? = null,
+    /** The current relative humidity, as a percentage. */
+    val humidity: Int? = null,
+    /** The highest UV index today. */
+    val highestUvIndex: Int? = null,
+    /** Today's sunrise, in location time. Also null when the sun doesn't rise or set today, as is [sunset]. */
+    val sunrise: LocalTime? = null,
+    val sunset: LocalTime? = null,
 )
 
 /** Everything the search page draws, ready to display. */
@@ -210,16 +243,21 @@ class WeatherCore(
     }
 
     /** Works out the page from [forecast] at the present time. */
-    private fun SavedLocation.showing(forecast: Forecast) = copy(
-        forecast = forecast,
-        page = LocationPageState.Showing(
-            locationName = place.name,
-            temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
-            condition = forecast.current.condition,
-            updatedAt = forecast.fetchedAt,
-            comingHours = forecast.comingHours(clock.instant()),
-        ),
-    )
+    private fun SavedLocation.showing(forecast: Forecast): SavedLocation {
+        val now = clock.instant()
+        return copy(
+            forecast = forecast,
+            page = LocationPageState.Showing(
+                locationName = place.name,
+                temperatureCelsius = forecast.current.temperatureCelsius?.roundToInt(),
+                condition = forecast.current.condition,
+                updatedAt = forecast.fetchedAt,
+                comingHours = forecast.comingHours(now),
+                comingDays = forecast.comingDays(now),
+                details = forecast.details(now),
+            ),
+        )
+    }
 }
 
 private const val MILLIS_PER_MINUTE = 60_000L
@@ -236,3 +274,33 @@ private fun Forecast.comingHours(now: Instant): List<ComingHour> = hours
             chanceOfPrecipitation = it.chanceOfPrecipitation,
         )
     }
+
+private fun Forecast.dateAt(instant: Instant): LocalDate = instant.atZone(timeZone).toLocalDate()
+
+private fun Forecast.comingDays(now: Instant): List<ComingDay> {
+    val today = dateAt(now)
+    return days
+        .filter { it.date >= today }
+        .map {
+            ComingDay(
+                date = it.date,
+                isToday = it.date == today,
+                highCelsius = it.highCelsius?.roundToInt(),
+                lowCelsius = it.lowCelsius?.roundToInt(),
+                condition = it.condition,
+                chanceOfPrecipitation = it.chanceOfPrecipitation,
+            )
+        }
+}
+
+private fun Forecast.details(now: Instant): WeatherDetails {
+    val date = dateAt(now)
+    val today = days.firstOrNull { it.date == date }
+    return WeatherDetails(
+        windKmPerHour = current.windKmPerHour?.roundToInt(),
+        humidity = current.humidity,
+        highestUvIndex = today?.highestUvIndex?.roundToInt(),
+        sunrise = today?.sunrise?.atZone(timeZone)?.toLocalTime(),
+        sunset = today?.sunset?.atZone(timeZone)?.toLocalTime(),
+    )
+}

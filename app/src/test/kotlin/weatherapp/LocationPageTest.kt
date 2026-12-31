@@ -117,13 +117,21 @@ class LocationPageTest {
     }
 
     @Test
-    fun `asks for ten days of hourly values, with unambiguous times`() {
+    fun `asks for ten days of the values it shows, with unambiguous times`() {
         app.respondWith(app.recorded("budapest-current"))
 
         pageAfterRefresh()
 
         val url = app.server.takeRequest().url
+        assertEquals(
+            "temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m",
+            url.queryParameter("current"),
+        )
         assertEquals("temperature_2m,weather_code,precipitation_probability", url.queryParameter("hourly"))
+        assertEquals(
+            "weather_code,temperature_2m_max,temperature_2m_min,uv_index_max,sunrise,sunset",
+            url.queryParameter("daily"),
+        )
         assertEquals("10", url.queryParameter("forecast_days"))
         assertEquals("auto", url.queryParameter("timezone"))
         assertEquals("unixtime", url.queryParameter("timeformat"))

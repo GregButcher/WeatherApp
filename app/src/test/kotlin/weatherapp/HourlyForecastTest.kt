@@ -10,9 +10,6 @@ import org.junit.Rule
 import org.junit.Test
 import weatherapp.core.ComingHour
 import weatherapp.core.Condition
-import weatherapp.core.LocationPageState
-import weatherapp.core.Place
-import weatherapp.core.WeatherCore
 
 class HourlyForecastTest {
     @get:Rule
@@ -22,7 +19,7 @@ class HourlyForecastTest {
     fun `shows the coming hours in location time, each with the chance for the hour it starts`() {
         app.now = Instant.parse("2026-12-31T11:53:00Z") // 20:53 in Tokyo
 
-        val hours = openAt(app.tokyo, app.recorded("tokyo-hourly")).comingHours
+        val hours = app.openAt(app.tokyo, app.recorded("tokyo-hourly")).comingHours
 
         // The chance recorded for 21:00, 96%, covers 20:00 to 21:00.
         assertEquals(
@@ -43,7 +40,7 @@ class HourlyForecastTest {
     fun `shows the repeated hour twice when the clocks go back`() {
         app.now = Instant.parse("2026-10-24T23:30:00Z") // 01:30 in Budapest, still on summer time
 
-        val hours = openAt(app.budapest, app.recorded("budapest-clocks-go-back")).comingHours
+        val hours = app.openAt(app.budapest, app.recorded("budapest-clocks-go-back")).comingHours
 
         assertEquals(
             listOf(
@@ -62,7 +59,7 @@ class HourlyForecastTest {
         app.now = Instant.parse("2026-12-28T20:37:00Z") // 21:37 in Budapest
 
         // The hours starting at 21:00, 22:00, 23:00 and 00:00 in Budapest.
-        val hours = openAt(
+        val hours = app.openAt(
             app.budapest,
             """
             {"timezone":"Europe/Budapest","current":{},"hourly":{
@@ -87,7 +84,7 @@ class HourlyForecastTest {
 
     @Test
     fun `shows the rest of the forecast when hourly values are left out`() {
-        val page = openAt(app.budapest, app.recorded("budapest-current"))
+        val page = app.openAt(app.budapest, app.recorded("budapest-current"))
 
         assertEquals(6, page.temperatureCelsius)
         assertEquals(emptyList<ComingHour>(), page.comingHours)
@@ -96,11 +93,10 @@ class HourlyForecastTest {
     @Test
     fun `moves on with the present time when a later refresh fails`() {
         app.now = Instant.parse("2026-12-31T11:53:00Z")
-        openAt(app.tokyo, app.recorded("tokyo-hourly"))
+        app.openAt(app.tokyo, app.recorded("tokyo-hourly"))
 
         app.now = Instant.parse("2026-12-31T14:00:00Z") // exactly 23:00 in Tokyo
-        app.respondWith("", code = 500)
-        runBlocking { core.refresh() }
+        app.refreshInVain()
 
         assertEquals(ComingHour(LocalTime.of(23, 0), 4, Condition.DRIZZLE, 80), page.comingHours.first())
         assertEquals(24, page.comingHours.size)
@@ -110,13 +106,13 @@ class HourlyForecastTest {
     @Test
     fun `moves on with the present time while the app is open`() = runBlocking {
         app.now = Instant.parse("2026-12-31T11:53:00Z")
-        openAt(app.tokyo, app.recorded("tokyo-hourly"))
+        app.openAt(app.tokyo, app.recorded("tokyo-hourly"))
 
         app.now = Instant.parse("2026-12-31T12:59:59.900Z")
-        val following = launch { core.followTime() }
-        core.savedLocations.first { firstHourShown() == LocalTime.of(21, 0) }
+        val following = launch { app.core.followTime() }
+        app.core.savedLocations.first { firstHourShown() == LocalTime.of(21, 0) }
         app.now = Instant.parse("2026-12-31T13:00:00Z")
-        core.savedLocations.first { firstHourShown() == LocalTime.of(22, 0) }
+        app.core.savedLocations.first { firstHourShown() == LocalTime.of(22, 0) }
 
         following.cancel()
     }
@@ -125,25 +121,14 @@ class HourlyForecastTest {
     fun `shows no coming hours once the forecast has run out`() {
         app.now = Instant.parse("2027-01-09T14:59:00Z") // the last minute it covers
 
-        assertEquals(1, openAt(app.tokyo, app.recorded("tokyo-hourly")).comingHours.size)
+        assertEquals(1, app.openAt(app.tokyo, app.recorded("tokyo-hourly")).comingHours.size)
 
         app.now = Instant.parse("2027-01-09T15:00:00Z")
-        app.respondWith("", code = 500)
-        runBlocking { core.refresh() }
+        app.refreshInVain()
         assertEquals(emptyList<ComingHour>(), page.comingHours)
     }
 
     private fun firstHourShown() = page.comingHours.first().time
 
-    /** Opens the app for the first time and saves [place], with [response] as its forecast. */
-    private fun openAt(place: Place, response: String): LocationPageState.Showing {
-        core = app.openApp()
-        app.respondWith(response)
-        runBlocking { core.saveAndSelect(place) }
-        return page
-    }
-
-    private lateinit var core: WeatherCore
-
-    private val page get() = core.selectedPage as LocationPageState.Showing
+    private val page get() = app.page
 }

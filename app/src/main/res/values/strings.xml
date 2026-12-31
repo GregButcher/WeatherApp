@@ -5,8 +5,21 @@
     <string name="value_missing">–</string>
     <string name="percentage">%1$d%%</string>
     <string name="hourly_title">Coming hours</string>
-    <string name="hourly_chance_label">Chance of precipitation</string>
-    <string name="hourly_chance_description">Chance of precipitation: %1$s</string>
+    <string name="daily_title">10-day forecast</string>
+    <string name="daily_today">Today</string>
+    <!-- The language that dates are written in, as a tag such as "en". Set it to this file's language. -->
+    <string name="date_language">en</string>
+    <string name="chance_label">Chance of precipitation</string>
+    <string name="chance_description">Chance of precipitation: %1$s</string>
+    <string name="high">High %1$s</string>
+    <string name="low">Low %1$s</string>
+    <string name="details_title">Details</string>
+    <string name="details_wind">Wind</string>
+    <string name="details_humidity">Humidity</string>
+    <string name="details_uv">Today’s highest UV index</string>
+    <string name="details_sunrise">Sunrise</string>
+    <string name="details_sunset">Sunset</string>
+    <string name="speed_km_per_hour">%1$d km/h</string>
     <string name="value_missing_description">not available</string>
     <string name="forecast_loading">Loading forecast…</string>
     <string name="forecast_unavailable">Couldn’t get the forecast. Reopen the app to try again.</string>

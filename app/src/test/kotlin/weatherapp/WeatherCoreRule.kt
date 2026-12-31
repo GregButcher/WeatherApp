@@ -6,6 +6,7 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZoneOffset
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.runBlocking
 import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
@@ -66,6 +67,31 @@ class WeatherCoreRule : ExternalResource() {
         savedLocationsFile = savedLocationsFile,
         clock = clock,
     )
+
+    /** The app last opened with [openAt]. */
+    lateinit var core: WeatherCore
+        private set
+
+    /** The page [core] shows, which must have a forecast. */
+    val page get() = core.selectedPage as LocationPageState.Showing
+
+    /**
+     * Opens the app for the first time and saves [place], with [response] as its forecast. The time zone comes
+     * from the response, so it need not be the place's own.
+     */
+    fun openAt(place: Place, response: String): LocationPageState.Showing {
+        savedLocationsFile.delete()
+        core = openApp()
+        respondWith(response)
+        runBlocking { core.saveAndSelect(place) }
+        return page
+    }
+
+    /** Refreshes [core] while the server fails, so that only the present time can change its page. */
+    fun refreshInVain() {
+        respondWith("", code = 500)
+        runBlocking { core.refresh() }
+    }
 
     /** Puts a folder where the saved locations file belongs, so that writing it fails. */
     fun makeSavingFail() {
