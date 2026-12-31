@@ -26,4 +26,5 @@ Implemented. Covered by tests at the seam, and checked by hand on the API 37 emu
 - **Update time:** includes the date when it isn't today on the phone.
 - **Overlapping refreshes:** two refreshes of the same place never run at once. The second waits, and fetches only if the first failed.
 - **Storage:** one file per place in the app's `forecasts` folder, deleted with the saved location.
-- **Not yet on the S23.**
+
+Installed on the S23, where the user confirmed it works.
