@@ -19,6 +19,8 @@
 
 ## Comments
 
-Implemented. All criteria are met: covered by tests at the seam, and checked by hand on the API 37 emulator, including no matches, airplane mode, and restarting the app and the phone. Not yet installed on the S23.
+Implemented. All criteria are met: covered by tests at the seam, and checked by hand on the API 37 emulator, including no matches, airplane mode, and restarting the app and the phone.
 
 For ticket 06: a place counts as already saved only if its name, region, country and coordinates all match, so a place whose details change in Open-Meteo's data would be saved twice. Settle what identifies a place there.
+
+Installed on the S23 (Android 17), where the user confirmed it works.
