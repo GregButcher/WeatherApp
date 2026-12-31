@@ -18,8 +18,10 @@
 
 ## Comments
 
-Implemented. All criteria are met: covered by tests at the seam, and checked by hand on the API 37 emulator, including the open page moving on by itself at the turn of the hour. Not yet installed on the S23.
+Implemented. All criteria are met: covered by tests at the seam, and checked by hand on the API 37 emulator, including the open page moving on by itself at the turn of the hour.
 
 The page shows 24 hours, starting with the hour in progress. The hours move on every minute while the app is open.
 
 For ticket 04: forecasts are now requested with `timeformat=unixtime`. With times in location time, Open-Meteo leaves out the repeated hour when the clocks go back and applies one offset to the whole forecast. Daily values will come as Unix times too, so convert them with the forecast's time zone.
+
+Installed on the S23 (Android 17), where the user confirmed it looks right.
